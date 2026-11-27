@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Алтан Галактик</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      overflow: hidden;
+      background: radial-gradient(circle at center, #2a2104 0%, #110d02 55%, #050401 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #fffbeb;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .overlay-text {
+      position: fixed;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      z-index: 10;
+      width: 90%;
+    }
+
+    .overlay-text h1 {
+      font-size: clamp(1.3rem, 4vw, 2.2rem);
+      color: #fde047;
+      text-shadow: 0 0 18px rgba(250, 204, 21, 0.75), 0 0 36px rgba(234, 179, 8, 0.4);
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+
+    .overlay-text p {
+      font-size: clamp(0.8rem, 2.5vw, 1rem);
+      color: rgba(254, 240, 138, 0.8);
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    button {
+      background: rgba(250, 204, 21, 0.16);
+      border: 1px solid rgba(253, 224, 71, 0.55);
+      color: #fef08a;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(250, 204, 21, 0.25);
+      transition: all 0.2s ease;
+    }
+
+    button:hover {
+      background: rgba(250, 204, 21, 0.32);
+      transform: translateY(-2px);
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay-text">
+    <h1>✨ Алтан Цэцгийн Галактик ✨</h1>
+    <p>Дэлгэцийг чирж эргүүлээрэй • Төв хэсэгт дарж гэрэл цацруулаарай</p>
+  </div>
+
+  <canvas id="galaxyCanvas"></canvas>
+
+  <div class="controls">
+    <button onclick="burstLight()">Гэрэл цацруулах</button>
+    <button onclick="toggleMessage()">Зурвас солих</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('galaxyCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let width, height, centerX, centerY;
+    let rotationX = 0.35;
+    let rotationY = 0;
+    let isDragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    let burstPower = 0;
+    let messageIndex = 0;
+
+    const messages = [
+      "Чи бол миний гэрэл",
+      "Сайхан өдрийн мэнд",
+      "Чамд зориулав 💛",
+      "Гэрэлт ирээдүй",
+      "Үргэлж инээмсэглэж яваарай",
+      "Онцгой нэгэн"
+    ];
+
+    function resize() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+      centerX = width / 2;
+      centerY = height / 2 + 30;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Алтан тоосонцор / одод үүсгэх
+    const particles = [];
+    const particleCount = 420;
+
+    for (let i = 0; i < particleCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 30 + Math.pow(Math.random(), 0.75) * Math.min(width, height) * 0.52;
+      const yOffset = (Math.random() - 0.5) * 90 * (1 - radius / (Math.min(width, height) * 0.6));
+      particles.push({
+        baseAngle: angle,
+        radius,
+        yOffset,
+        size: 1 + Math.random() * 2.6,
+        speed: (0.0015 + Math.random() * 0.0025) * (Math.random() > 0.2 ? 1 : -0.5),
+        alpha: 0.35 + Math.random() * 0.65,
+        twinklePhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // Хөвөгч зурвас ба жижиг цэцэгсийн цэгүүд
+    const floatingNodes = messages.map((text, idx) => {
+      const angle = (idx / messages.length) * Math.PI * 2;
+      return {
+        text,
+        angle,
+        radius: Math.min(width, height) * 0.26 + (idx % 2) * 45,
+        y: -15 - (idx % 3) * 24,
+        bobPhase: idx * 1.1
+      };
+    });
+
+    // Зүрхэн хэлбэрийн цэгүүд
+    function getHeartPoints(scale, count = 90) {
+      const pts = [];
+      for (let i = 0; i < count; i++) {
+        const t = (i / count) * Math.PI * 2;
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        pts.push({ x: x * scale, y: y * scale });
+      }
+      return pts;
+    }
+
+    function drawFlower(x, y, size, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+
+      for (let i = 0; i < 5; i++) {
+        ctx.rotate((Math.PI * 2) / 5);
+        ctx.beginPath();
+        ctx.ellipse(0, -size * 0.65, size * 0.35, size * 0.6, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.32, 0, Math.PI * 2);
+      ctx.fillStyle = '#fef08a';
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function burstLight() {
+      burstPower = 1;
+    }
+
+    function toggleMessage() {
+      messageIndex = (messageIndex + 1) % messages.length;
+      burstPower = 0.6;
+    }
+
+    // Хулгана болон хуруугаар эргүүлэх
+    canvas.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      rotationY += dx * 0.006;
+      rotationX = Math.max(0.12, Math.min(1.1, rotationX + dy * 0.004));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (isDragging) {
+        isDragging = false;
+      }
+    });
+
+    canvas.addEventListener('click', () => {
+      burstPower = 0.75;
+    });
+
+    let time = 0;
+
+    function render() {
+      time += 0.016;
+      burstPower *= 0.94;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Төвийн алтан гэрэлт туяа
+      const glowRadius = Math.min(width, height) * (0.28 + burstPower * 0.14);
+      const radialGlow = ctx.createRadialGradient(
+        centerX, centerY + 10, 5,
+        centerX, centerY + 10, glowRadius
+      );
+      radialGlow.addColorStop(0, `rgba(254, 249, 195, ${0.95 + burstPower * 0.05})`);
+      radialGlow.addColorStop(0.25, `rgba(250, 204, 21, ${0.55 + burstPower * 0.25})`);
+      radialGlow.addColorStop(0.65, 'rgba(202, 138, 4, 0.14)');
+      radialGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      ctx.fillStyle = radialGlow;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY + 10, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Галактикийн эргэлдэх тоосонцор
+      const tiltScaleY = Math.sin(rotationX);
+      for (const p of particles) {
+        p.baseAngle += p.speed + burstPower * 0.008;
+        const a = p.baseAngle + rotationY;
+        const x = centerX + Math.cos(a) * p.radius;
+        const y = centerY + Math.sin(a) * p.radius * tiltScaleY + p.yOffset * 0.35;
+
+        const twinkle = 0.65 + 0.35 * Math.sin(time * 3 + p.twinklePhase);
+        ctx.beginPath();
+        ctx.arc(x, y, p.size * (1 + burstPower * 0.35), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(253, 224, 71, ${p.alpha * twinkle})`;
+        ctx.fill();
+      }
+
+      // Гэрэлтэх зүрхэн хүрээ (дээд хэсэгт)
+      const heartCenterX = centerX;
+      const heartCenterY = centerY - Math.min(height, width) * 0.18 + Math.sin(time * 1.8) * 6;
+      const heartScale = Math.min(width, height) * 0.0068 * (1 + burstPower * 0.12);
+      const heartPts = getHeartPoints(heartScale, 80);
+
+      ctx.save();
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 22 + burstPower * 25;
+      ctx.beginPath();
+      heartPts.forEach((pt, idx) => {
+        const px = heartCenterX + pt.x;
+        const py = heartCenterY + pt.y;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Зүрхэн доторх жижиг цэцэг
+      drawFlower(heartCenterX, heartCenterY + 2, 11 + burstPower * 4, 0.95);
+      ctx.restore();
+
+      // Эргэлдэх зурвас болон цэцэгстэй цэгүүд
+      floatingNodes.forEach((node, i) => {
+        const a = node.angle + time * 0.22 + rotationY;
+        const x = centerX + Math.cos(a) * node.radius;
+        const y = centerY + Math.sin(a) * node.radius * tiltScaleY + node.y + Math.sin(time * 2 + node.bobPhase) * 6;
+        const depthAlpha = 0.55 + 0.45 * ((Math.sin(a) + 1) / 2);
+
+        drawFlower(x, y - 14, 7, depthAlpha);
+
+        ctx.save();
+        ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(254, 249, 195, ${depthAlpha})`;
+        ctx.shadowColor = 'rgba(250, 204, 21, 0.8)';
+        ctx.shadowBlur = 10;
+        const label = i === 0 ? messages[messageIndex] : node.text;
+        ctx.fillText(label, x, y + 6);
+        ctx.restore();
+      });
+
+      requestAnimationFrame(render);
+    }
+
+    render();
+  </script>
+</body>
+</html>
